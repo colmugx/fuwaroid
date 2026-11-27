@@ -53,7 +53,7 @@ async fn t05_barrier(
   for _ in 0..<t05_spin_budget {
     match fuwaroid.ask((), timeout_ms=10000) {
       Err(
-        @fuwaroid.AskFailure::NotDelivered(@fuwaroid.SendRefusal::MailboxFull)
+        @fuwaroid.AskFailure::NotDelivered(@fuwaroid.SendRefusal::MailboxFull),
       ) =>
         // Not admitted (mailbox still full): let the loop run, then retry.
         @async.pause()

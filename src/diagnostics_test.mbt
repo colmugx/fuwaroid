@@ -233,7 +233,7 @@ async test "T14-B snapshot attributes refusals correctly and keeps conservation"
     assert_eq(s2.accepted, 5L) // control + 3 window + the successful barrier
     assert_eq(s2.processed, 5L)
     assert_eq(s2.outstanding, 0L)
-    assert_eq(s2.rejected_full, Int64::from_int(1 + barrier_refusals))
+    assert_eq(s2.rejected_full, (1 + barrier_refusals).to_int64())
     assert_eq(s2.accepted, s2.processed + s2.abandoned + s2.outstanding)
     // close: every subsequent admission is refused closed, one count each;
     // the phase shows Closing deterministically in the same turn.
@@ -247,7 +247,7 @@ async test "T14-B snapshot attributes refusals correctly and keeps conservation"
     assert_eq(s3.rejected_closed, 2L)
     // No admission is attempted between s2 and here except the two closed
     // refusals above, so the full-refusal count is unchanged.
-    assert_eq(s3.rejected_full, Int64::from_int(1 + barrier_refusals))
+    assert_eq(s3.rejected_full, (1 + barrier_refusals).to_int64())
     assert_eq(s3.accepted, 5L)
     assert_eq(s3.accepted, s3.processed + s3.abandoned + s3.outstanding)
     let stop_reason = handle.join()

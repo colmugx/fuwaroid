@@ -1,0 +1,48 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/shell",
+}
+----
+
+/// Candidate Linux watchdog. GNU timeout uses a separate process group.
+/// Build first with its own deadline, then run each selected file with a
+/// fresh moon process and a per-scenario deadline. No timing samples here.
+/// A cached test invocation may still perform incremental build work.
+async fn guarded(label : String, seconds : String, args : Array[String], expected : Int) -> String {
+  let argv = ["--signal=KILL", seconds]
+  argv.append(args)
+  println("watchdog[\{label}]: timeout " + argv.join(" "))
+  let out = @shell.Cmd("timeout", argv).output(timeout_ms=300000)
+  println(out.stdout())
+  println(out.stderr())
+  let code = out.exit_code()
+  println("watchdog[\{label}]: exit_code=\{code}")
+  guard code == expected else {
+    fail("watchdog[\{label}]: expected exit \{expected}, got \{code}")
+  }
+  out.stdout()
+}
+
+async fn main {
+  // Negative control: a deliberately blocked process must be killed.
+  let _ = guarded("timeout-negative-control", "1s", ["sleep", "30"], -9)
+  let _ = guarded("build", "180s", ["moon", "test", "--target", "native", "--output-json", "--build-only"], 0)
+  let paths = [
+    "src/api_test.mbt", "src/diagnostics_test.mbt", "src/fairness_test.mbt",
+    "src/fuwaroid_wbtest.mbt", "src/lifecycle_test.mbt",
+    "src/oneshot_test.mbt", "src/supervisor_test.mbt",
+    "src/supervisor_wbtest.mbt", "src/bench/main_wbtest.mbt",
+  ]
+  for path in paths {
+    let out = guarded(path, "120s", ["moon", "test", path, "--target", "native", "--output-json"], 0)
+    guard out.contains("Total tests:") && out.contains("failed: 0") && !out.contains("Total tests: 0,") else {
+      fail("watchdog: missing successful test summary for \{path}")
+    }
+  }
+  let full = guarded("full-suite", "120s", ["moon", "test", "--target", "native", "--output-json"], 0)
+  guard full.contains("Total tests:") && full.contains("failed: 0") && !full.contains("Total tests: 0,") else {
+    fail("watchdog: missing successful full-suite summary")
+  }
+  println("WATCHDOG CANDIDATE PASS")
+}

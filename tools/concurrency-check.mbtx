@@ -2,6 +2,7 @@
 import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/shell",
+  "moonbitlang/core/async/fs",
 }
 ----
 
@@ -27,6 +28,41 @@ async fn guarded(label : String, seconds : String, args : Array[String], expecte
 async fn main {
   // Negative control: a deliberately blocked process must be killed.
   let _ = guarded("timeout-negative-control", "1s", ["sleep", "30"], -9)
+  // Each cat reports its parent shell PID in /proc/self/stat.
+  // No shell variable interpolation is required.
+  let tree = guarded("tree-negative-control", "2s", ["sh", "-c", "cat /proc/self/stat; sh -c 'cat /proc/self/stat; sh -c \"cat /proc/self/stat; exec sleep 30\" & wait' & wait"], -9)
+  let pids : Array[String] = []
+  for line in tree.split("\n") {
+    if line.contains("(cat)") {
+      let fields : Array[String] = []
+      for token in line.split(" ") { fields.push(token.to_owned()) }
+      guard fields.length() >= 5 && fields[1] == "(cat)" else { fail("invalid proc stat record") }
+      let pid = fields[3]
+      guard !pid.is_empty() && pid != "0" && pid != "1" else { fail("invalid parent pid") }
+      for ch in pid {
+        guard ch is ('0'..<='9') else { fail("non-numeric parent pid") }
+      }
+      for previous in pids {
+        guard previous != pid else { fail("duplicate parent pid") }
+      }
+      pids.push(pid)
+      println("watchdog[tree]: observed pid=\{pid}")
+    }
+  }
+  guard pids.length() == 3 else { fail("watchdog: missing process-tree readiness evidence") }
+  for pid in pids {
+    let mut gone = false
+    for _ in 0..<100 {
+      let ps = @shell.Cmd("ps", ["-o", "stat=", "-p", pid]).output(timeout_ms=5000)
+      if ps.exit_code() == 1 && ps.stdout().trim().to_owned() == "" && ps.stderr().trim().to_owned() == "" && !@fs.exists("/proc/" + pid) {
+        gone = true
+        break
+      }
+      @async.sleep(50)
+    }
+    guard gone else { fail("watchdog: descendant still present after kill: \{pid}") }
+    println("watchdog[tree]: reaped pid=\{pid}")
+  }
   let _ = guarded("build", "180s", ["moon", "test", "--target", "native", "--output-json", "--build-only"], 0)
   let paths = [
     "src/api_test.mbt", "src/diagnostics_test.mbt", "src/fairness_test.mbt",

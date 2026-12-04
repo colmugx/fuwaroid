@@ -1,13 +1,13 @@
-/// Reproducible CI campaign: release executable, serial independent processes,
-/// bounded workloads, raw evidence retained before validating each result.
-/// Usage: moon run tools/concurrency-ci.mbtx [smoke]
+---
 import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
-  "moonbitlang/core/async/shell",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
 }
+---
 
 ///|
 struct Scenario {
@@ -30,10 +30,29 @@ let scenarios : Array[Scenario] = [
 ]
 
 ///|
+async fn run_command(
+  program : String,
+  args : Array[String],
+  timeout_ms : Int32,
+) -> @process.ProcessResult {
+  @async.with_timeout(timeout_ms, () => {
+    @process.Cmd(program, args).run(
+      stdout=Collect,
+      stderr=Collect,
+      cancel_handler=@process.hard_cancel(),
+    )
+  })
+}
+
+///|
 async fn command(program : String, args : Array[String]) -> String {
-  let output = @shell.Cmd(program, args).output(timeout_ms=600000)
-  output.check()
-  output.stdout()
+  let result = run_command(program, args, 600000)
+  guard result.exit_code == 0 else {
+    fail(
+      "\{program} \{args.join(" ")}: exit \{result.exit_code}\n\{@utf8.decode_lossy(result.stderr_binary())}",
+    )
+  }
+  @utf8.decode_lossy(result.stdout_binary())
 }
 
 ///|
@@ -50,14 +69,15 @@ async fn execute(name : String, args : Array[String]) -> String {
   let base = "benchmark-results/\{name}"
   @fs.write_text(base + ".command.txt", "_build/native/release/build/bench/bench.exe " + args.join(" "))
   let result : Result[Int, Error] = Ok({
-    let output = @shell.Cmd(
+    let output = run_command(
       "./_build/native/release/build/bench/bench.exe",
-      args[:],
-    ).output(timeout_ms=120000)
+      args,
+      120000,
+    )
     // Preserve both streams before inspecting the process exit code.
-    @fs.write_text(base + ".stdout.txt", output.stdout())
-    @fs.write_text(base + ".stderr.txt", output.stderr())
-    output.exit_code()
+    @fs.write_text(base + ".stdout.txt", @utf8.decode_lossy(output.stdout_binary()))
+    @fs.write_text(base + ".stderr.txt", @utf8.decode_lossy(output.stderr_binary()))
+    output.exit_code
   }) catch { error => Err(error) }
   match result {
     Err(error) => {

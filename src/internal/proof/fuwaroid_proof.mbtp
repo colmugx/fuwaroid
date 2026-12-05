@@ -1,0 +1,99 @@
+///|
+predicate is_unresolved(s : OneShotState) {
+  match s {
+    Unresolved => true
+    _ => false
+  }
+}
+
+///|
+predicate oneshot_preserved(prev : OneShotState, next : OneShotState) {
+  match prev {
+    Unresolved => true
+    Resolved(v) =>
+      match next {
+        Resolved(v2) => v == v2
+        _ => false
+      }
+    Failed(e) =>
+      match next {
+        Failed(e2) => e == e2
+        _ => false
+      }
+  }
+}
+
+///|
+predicate diag_inv(d : DiagState) {
+  d.accepted >= 0 &&
+  d.accepted <= 1_000_000_000 &&
+  d.rejected_full >= 0 &&
+  d.rejected_full <= 1_000_000_000 &&
+  d.rejected_closed >= 0 &&
+  d.rejected_closed <= 1_000_000_000 &&
+  d.processed >= 0 &&
+  d.processed <= d.accepted &&
+  d.error_count >= 0 &&
+  d.error_count <= d.processed
+}
+
+///|
+predicate diag_le(prev : DiagState, next : DiagState) {
+  next.accepted >= prev.accepted &&
+  next.rejected_full >= prev.rejected_full &&
+  next.rejected_closed >= prev.rejected_closed &&
+  next.processed >= prev.processed &&
+  next.error_count >= prev.error_count
+}
+
+///|
+fn total_enqueue_attempts(d : DiagState) -> Int {
+  d.accepted + d.rejected_full + d.rejected_closed
+}
+
+///|
+predicate is_terminal_lifecycle(p : ActorLifecycle) {
+  match p {
+    Running => false
+    _ => true
+  }
+}
+
+///|
+predicate same_lifecycle(a : ActorLifecycle, b : ActorLifecycle) {
+  match a {
+    Running =>
+      match b {
+        Running => true
+        _ => false
+      }
+    StoppedNormal =>
+      match b {
+        StoppedNormal => true
+        _ => false
+      }
+    StoppedFailed =>
+      match b {
+        StoppedFailed => true
+        _ => false
+      }
+    StoppedClosed =>
+      match b {
+        StoppedClosed => true
+        _ => false
+      }
+  }
+}
+
+///|
+predicate batch_slice_bounds(max_batch : Int, consumed : Int) {
+  max_batch >= 1 && 0 <= consumed && consumed <= max_batch
+}
+
+///|
+predicate window_state_inv(w : RestartWindow, max_restarts : Int) {
+  max_restarts >= 0 &&
+  max_restarts <= 1_000_000 &&
+  w.restarts >= 0 &&
+  w.restarts <= max_restarts + 1
+}

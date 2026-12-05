@@ -1,0 +1,65 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/fuwaroid/internal/proof"
+
+// Values
+pub fn compute_slice_drain(Int32, Int32) -> Int32
+
+pub fn normalize_max_batch(Int32) -> Int32
+
+pub fn oneshot_fail(OneShotState, Int32) -> OneShotState
+
+pub fn oneshot_resolve(OneShotState, Int32) -> OneShotState
+
+pub fn reverse_settle_index(Int32, Int32) -> Int32
+
+pub fn step_restart_window(RestartWindow, Int32, Bool) -> RestartWindow
+
+pub fn transition_enqueue(DiagState, ActorLifecycle, Bool) -> EnqueueTransition
+
+pub fn transition_lifecycle(ActorLifecycle, ActorLifecycle) -> ActorLifecycle
+
+pub fn transition_process_step(DiagState, Bool) -> DiagState
+
+// Errors
+
+// Types and methods
+pub(all) enum ActorLifecycle {
+  Running
+  StoppedNormal
+  StoppedFailed
+  StoppedClosed
+}
+
+pub(all) struct DiagState {
+  accepted : Int32
+  rejected_full : Int32
+  rejected_closed : Int32
+  processed : Int32
+  error_count : Int32
+}
+
+pub(all) enum EnqueueOutcome {
+  Accepted
+  RejectedFull
+  RejectedClosed
+}
+
+pub(all) struct EnqueueTransition {
+  state : DiagState
+  outcome : EnqueueOutcome
+}
+
+pub(all) enum OneShotState {
+  Unresolved
+  Resolved(Int32)
+  Failed(Int32)
+}
+
+pub(all) struct RestartWindow {
+  restarts : Int32
+  exhausted : Bool
+}
+
+// Type aliases
+
+// Traits
